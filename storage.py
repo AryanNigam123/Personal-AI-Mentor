@@ -1,47 +1,75 @@
+# storage.py
 import json
+import os
 from datetime import datetime
+from typing import Dict, Any, List, Optional
 
-FILE_PATH = "sessions.json"
+SESSIONS_FILE = "sessions.json"
 
 
-def load_sessions():
-    """Load all saved sessions from sessions.json."""
+def _read_sessions() -> List[Dict[str, Any]]:
+    if not os.path.exists(SESSIONS_FILE):
+        return []
     try:
-        with open(FILE_PATH, "r", encoding="utf-8") as f:
+        with open(SESSIONS_FILE, "r", encoding="utf-8") as f:
             return json.load(f)
     except Exception:
         return []
 
 
-def save_session(data: dict):
-    """Append a new roadmap session to sessions.json with timestamp."""
-    sessions = load_sessions()
-    data["timestamp"] = datetime.now().strftime("%d-%m-%Y %H:%M")
-    sessions.append(data)
-
-    with open(FILE_PATH, "w", encoding="utf-8") as f:
+def _write_sessions(sessions: List[Dict[str, Any]]) -> None:
+    # atomic-ish write
+    tmp = SESSIONS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(sessions, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, SESSIONS_FILE)
 
 
-def attach_progress_to_last_session(completed_tasks, all_tasks):
+def save_session(session: Dict[str, Any]) -> None:
     """
-    Attach progress info to the most recent session instead of creating a new one.
-    This avoids breaking 'Recent Plans' sidebar.
+    Append a new session. Session should include:
+      - profile, goal, daily_time, roadmap
+      - optionally: all_tasks (list), completed_tasks (list)
+    This function adds timestamp if missing.
     """
-    sessions = load_sessions()
-    if not sessions:
-        return
-
-    sessions[-1]["completed_tasks"] = completed_tasks
-    sessions[-1]["all_tasks"] = all_tasks
-
-    with open(FILE_PATH, "w", encoding="utf-8") as f:
-        json.dump(sessions, f, indent=2, ensure_ascii=False)
+    sessions = _read_sessions()
+    if "timestamp" not in session:
+        session["timestamp"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    sessions.append(session)
+    _write_sessions(sessions)
 
 
-def get_last_session():
-    """Return the most recent session, or None if none exist."""
-    sessions = load_sessions()
-    if not sessions:
+def load_sessions() -> List[Dict[str, Any]]:
+    return _read_sessions()
+
+
+def get_last_session() -> Optional[Dict[str, Any]]:
+    s = _read_sessions()
+    if not s:
         return None
-    return sessions[-1]
+    return s[-1]
+
+
+def attach_progress_to_last_session(completed_tasks: List[str], all_tasks: List[str]) -> None:
+    """
+    Attach or update progress fields on the last saved session.
+    If there is no session yet, create a new one with only progress (rare).
+    """
+    sessions = _read_sessions()
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if not sessions:
+        sessions = [{
+            "profile": "",
+            "goal": "",
+            "daily_time": "",
+            "roadmap": "",
+            "timestamp": timestamp,
+            "all_tasks": all_tasks,
+            "completed_tasks": completed_tasks
+        }]
+    else:
+        last = sessions[-1]
+        last["all_tasks"] = all_tasks
+        last["completed_tasks"] = completed_tasks
+        last["progress_updated_at"] = timestamp
+    _write_sessions(sessions)

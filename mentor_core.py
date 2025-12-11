@@ -76,6 +76,24 @@ Strict Rules:
 - Mention tools/tech whenever relevant.
 - Output must strictly follow the Markdown hierarchy above.
 """
+"""
+mentor_core.py — single function API for generating mentor roadmaps.
+
+generate_roadmap(profile, goal, daily_time, progress=None) -> str
+- profile: free-text current background
+- goal: free-text desired target + timeframe
+- daily_time: free-text (e.g., "2 hours weekdays, 4 hours weekends")
+- progress: optional string describing completed / unfinished tasks
+
+Returns a Markdown string that MUST contain:
+- ## 🔍 Summary of the Student
+- ## 🛣️ 8-Week Roadmap
+- ## 📅 This Week Plan
+- ## 📌 Today’s Tasks
+
+This file only talks to the LLM provider. It should not do I/O or file writes.
+"""
+
 
 def generate_roadmap(
     profile: str,

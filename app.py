@@ -6,8 +6,6 @@ from storage import (
     attach_progress_to_last_session,
     get_last_session,
 )
-from typing import Optional
-
 
 # -------- helper: extract today's tasks from markdown --------
 def extract_today_tasks(markdown_text: str):
@@ -40,6 +38,27 @@ def extract_today_tasks(markdown_text: str):
 
     return tasks
 
+# -------- helper: recent_sessions_summary --------
+def recent_sessions_summary(n=5):
+    """
+    Return a list of short summary strings for the last n sessions.
+    Format: "TIMESTAMP — Goal (completed X/Y)" or just "TIMESTAMP — Goal".
+    """
+    sessions = load_sessions()
+    if not sessions:
+        return []
+    last = sessions[-n:]
+    out = []
+    for s in reversed(last):
+        ts = s.get("timestamp", "unknown time")
+        goal = s.get("goal", "No goal")
+        all_tasks = s.get("all_tasks") or []
+        completed = s.get("completed_tasks") or []
+        if all_tasks:
+            out.append(f"{ts} — {goal} (Completed {len(completed)}/{len(all_tasks)})")
+        else:
+            out.append(f"{ts} — {goal}")
+    return out
 
 # ---------------- Page config ----------------
 st.set_page_config(
@@ -187,6 +206,10 @@ daily_time = st.sidebar.text_input(
     "2 hours on weekdays, 4 hours on weekends.",
 )
 
+st.sidebar.markdown("### ⏱️ Recent Activity")
+for line in recent_sessions_summary():
+    st.sidebar.write(line)
+
 # Show recent saved plans
 st.sidebar.markdown("### 📚 Recent Plans")
 sessions = load_sessions()
@@ -232,6 +255,7 @@ if st.sidebar.button("🚀 Generate / Refresh Roadmap"):
 
         # 3) Call the AI mentor (with optional progress)
         with st.spinner("Designing your personalized roadmap..."):
+            # mentor_core.generate_roadmap should accept progress=None
             roadmap = generate_roadmap(
                 profile,
                 goal,
@@ -244,12 +268,13 @@ if st.sidebar.button("🚀 Generate / Refresh Roadmap"):
         if today_tasks:
             st.session_state["today_tasks"] = today_tasks
 
-        # 5) SAVE the session to disk (roadmap + core info)
+        # 5) SAVE the session to disk (roadmap + core info + today's tasks)
         save_session({
             "profile": profile,
             "goal": goal,
             "daily_time": daily_time,
             "roadmap": roadmap,
+            "all_tasks": today_tasks or [],
         })
 
         # 6) Add AI reply to chat history
@@ -270,6 +295,7 @@ if "today_tasks" in st.session_state:
             completed.append(task)
 
     if st.button("Save Progress"):
+        # attach the progress to the last full session
         attach_progress_to_last_session(
             completed_tasks=completed,
             all_tasks=st.session_state["today_tasks"],
@@ -307,7 +333,7 @@ with wrapper:
             )
     else:
         for i, msg in enumerate(st.session_state.messages):
-            # First assistant roadmap message can get extra styling
+            # First assistant roadmap message gets extra styling
             if msg["role"] == "assistant" and i == 1:
                 with st.chat_message("assistant"):
                     st.markdown('<div class="context-card">', unsafe_allow_html=True)
@@ -341,7 +367,7 @@ if follow_up:
                 f"User follow-up question: {follow_up}\n\n"
                 "Answer briefly and concretely, referring to the roadmap where helpful."
             )
-            # reuse the same model for now
+            # reuse the same model for now; pass context_question as progress param
             answer = generate_roadmap(
                 profile,
                 goal,
